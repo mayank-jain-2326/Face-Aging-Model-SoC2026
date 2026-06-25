@@ -5,34 +5,44 @@ import matplotlib.pyplot as plt
 kernels = {
     "Identity": np.array([[0, 0, 0],
                           [0, 1, 0],
-                          [0, 0, 0]]),
+                          [0, 0, 0]], dtype=np.float32),
     
     "Edge_Laplacian": np.array([[ 0, -1,  0],
                                 [-1,  4, -1],
-                                [ 0, -1,  0]]),
+                                [ 0, -1,  0]], dtype=np.float32),
     
     "Sobel_Horizontal": np.array([[-1, 0, 1],
                                   [-2, 0, 2],
-                                  [-1, 0, 1]]),
+                                  [-1, 0, 1]], dtype=np.float32),
     
     "Sobel_Vertical": np.array([[-1,-2,-1],
                                 [ 0, 0, 0],
-                                [ 1, 2, 1]]),
+                                [ 1, 2, 1]], dtype=np.float32),
     
     "Sharpen": np.array([[ 0, -1,  0],
                          [-1,  5, -1],
-                         [ 0, -1,  0]]),
+                         [ 0, -1,  0]], dtype=np.float32),
     
     "Gaussian_Blur": np.array([[1, 2, 1],
                                [2, 4, 2],
-                               [1, 2, 1]]) / 16.0,
+                               [1, 2, 1]], dtype=np.float32 / 16.0),
     
     "Emboss": np.array([[-2, -1, 0],
                         [-1,  1, 1],
-                        [ 0,  1, 2]])
+                        [ 0,  1, 2]], dtype=np.float32)
 }
 
-# ====================== YOUR IMPLEMENTATIONS ======================
+def _pad_image(image, padding):
+    """Zero-pad a 2D or 3D image."""
+    if padding == 0:
+        return image
+    if image.ndim == 2:
+        return np.pad(image, ((padding, padding), (padding, padding)),
+                      mode="constant", constant_values=0)
+    if image.ndim == 3:
+        return np.pad(image, ((padding, padding), (padding, padding), (0, 0)),
+                      mode="constant", constant_values=0)
+    raise ValueError("Image must be 2D or 3D.")
 
 def convolve2d(image, kernel, stride=1, padding=0):
     """
@@ -47,166 +57,171 @@ def convolve2d(image, kernel, stride=1, padding=0):
     """
     # TODO: Implement this function
     # Hint: Start with grayscale (2D). Then extend to 3 channels.
+    """
+    Forward pass of convolution.
+
+    Supports:
+    - 2D image + 2D kernel -> 2D output
+    - 2D image + 3D kernel -> 3D output (multiple output channels)
+    - 3D image + 2D kernel -> 3D output (same kernel per channel)
+    - 3D image + 4D kernel -> 3D output (standard multi-channel conv)
+    """
     image = np.asarray(image, dtype=np.float32)
     kernel = np.asarray(kernel, dtype=np.float32)
 
     if stride <= 0:
-        raise ValueError("stride must be a positive integer")
+        raise ValueError("stride must be positive")
     if padding < 0:
-        raise ValueError("padding must be >= 0")
+        raise ValueError("padding must be non-negative")
 
     padded = _pad_image(image, padding)
 
-    # -------- Case 1: Grayscale image --------
+    # Grayscale image
     if image.ndim == 2:
-        h, w = padded.shape
+        H, W = padded.shape
 
         if kernel.ndim == 2:
-            kh, kw = kernel.shape
-            out_h = (h - kh) // stride + 1
-            out_w = (w - kw) // stride + 1
-            output = np.zeros((out_h, out_w), dtype=np.float32)
+            kH, kW = kernel.shape
+            out_h = (H - kH) // stride + 1
+            out_w = (W - kW) // stride + 1
+            out = np.zeros((out_h, out_w), dtype=np.float32)
 
             for i in range(out_h):
                 for j in range(out_w):
-                    region = padded[i * stride:i * stride + kh, j * stride:j * stride + kw]
-                    output[i, j] = np.sum(region * kernel)
+                    region = padded[i * stride:i * stride + kH,
+                                    j * stride:j * stride + kW]
+                    out[i, j] = np.sum(region * kernel)
+            return out
 
-            return output
-
-        elif kernel.ndim == 3:
-            kh, kw, out_channels = kernel.shape
-            out_h = (h - kh) // stride + 1
-            out_w = (w - kw) // stride + 1
-            output = np.zeros((out_h, out_w, out_channels), dtype=np.float32)
+        if kernel.ndim == 3:
+            kH, kW, out_channels = kernel.shape
+            out_h = (H - kH) // stride + 1
+            out_w = (W - kW) // stride + 1
+            out = np.zeros((out_h, out_w, out_channels), dtype=np.float32)
 
             for c in range(out_channels):
                 k = kernel[:, :, c]
                 for i in range(out_h):
                     for j in range(out_w):
-                        region = padded[i * stride:i * stride + kh, j * stride:j * stride + kw]
-                        output[i, j, c] = np.sum(region * k)
+                        region = padded[i * stride:i * stride + kH,
+                                        j * stride:j * stride + kW]
+                        out[i, j, c] = np.sum(region * k)
+            return out
 
-            return output
+        raise ValueError("For 2D images, kernel must be 2D or 3D.")
 
-        else:
-            raise ValueError("For 2D images, kernel must be 2D or 3D.")
-
-    # -------- Case 2: Multi-channel image --------
-    elif image.ndim == 3:
-        h, w, in_channels = padded.shape
+    # RGB / multi-channel image
+    if image.ndim == 3:
+        H, W, C = padded.shape
 
         if kernel.ndim == 2:
-            kh, kw = kernel.shape
-            out_h = (h - kh) // stride + 1
-            out_w = (w - kw) // stride + 1
-            output = np.zeros((out_h, out_w, in_channels), dtype=np.float32)
+            kH, kW = kernel.shape
+            out_h = (H - kH) // stride + 1
+            out_w = (W - kW) // stride + 1
+            out = np.zeros((out_h, out_w, C), dtype=np.float32)
 
-            for ch in range(in_channels):
+            for ch in range(C):
                 for i in range(out_h):
                     for j in range(out_w):
-                        region = padded[i * stride:i * stride + kh, j * stride:j * stride + kw, ch]
-                        output[i, j, ch] = np.sum(region * kernel)
+                        region = padded[i * stride:i * stride + kH,
+                                        j * stride:j * stride + kW, ch]
+                        out[i, j, ch] = np.sum(region * kernel)
+            return out
 
-            return output
-
-        elif kernel.ndim == 4:
-            kh, kw, kernel_in_channels, out_channels = kernel.shape
-            if kernel_in_channels != in_channels:
+        if kernel.ndim == 4:
+            kH, kW, kC, out_channels = kernel.shape
+            if kC != C:
                 raise ValueError("Kernel input channels must match image channels.")
-
-            out_h = (h - kh) // stride + 1
-            out_w = (w - kw) // stride + 1
-            output = np.zeros((out_h, out_w, out_channels), dtype=np.float32)
+            out_h = (H - kH) // stride + 1
+            out_w = (W - kW) // stride + 1
+            out = np.zeros((out_h, out_w, out_channels), dtype=np.float32)
 
             for oc in range(out_channels):
                 for i in range(out_h):
                     for j in range(out_w):
-                        region = padded[i * stride:i * stride + kh, j * stride:j * stride + kw, :]
-                        output[i, j, oc] = np.sum(region * kernel[:, :, :, oc])
+                        region = padded[i * stride:i * stride + kH,
+                                        j * stride:j * stride + kW, :]
+                        out[i, j, oc] = np.sum(region * kernel[:, :, :, oc])
+            return out
 
-            return output
+        raise ValueError("For 3D images, kernel must be 2D or 4D.")
 
-        else:
-            raise ValueError("For 3D images, kernel must be 2D or 4D.")
-
-    else:
-        raise ValueError("Image must be a 2D or 3D numpy array.")
+    raise ValueError("Image must be 2D or 3D.")
 
 def max_pool2d(image, pool_size=2, stride=2):
     """Implement 2D max pooling"""
     # TODO: Implement this
+    """Max pooling on 2D or 3D input."""
     image = np.asarray(image, dtype=np.float32)
 
     if pool_size <= 0 or stride <= 0:
-        raise ValueError("pool_size and stride must be positive integers")
+        raise ValueError("pool_size and stride must be positive")
 
     if image.ndim == 2:
-        h, w = image.shape
-        out_h = (h - pool_size) // stride + 1
-        out_w = (w - pool_size) // stride + 1
-        output = np.zeros((out_h, out_w), dtype=np.float32)
+        H, W = image.shape
+        out_h = (H - pool_size) // stride + 1
+        out_w = (W - pool_size) // stride + 1
+        out = np.zeros((out_h, out_w), dtype=np.float32)
 
         for i in range(out_h):
             for j in range(out_w):
-                region = image[i * stride:i * stride + pool_size, j * stride:j * stride + pool_size]
-                output[i, j] = np.max(region)
+                region = image[i * stride:i * stride + pool_size,
+                               j * stride:j * stride + pool_size]
+                out[i, j] = np.max(region)
+        return out
 
-        return output
+    if image.ndim == 3:
+        H, W, C = image.shape
+        out_h = (H - pool_size) // stride + 1
+        out_w = (W - pool_size) // stride + 1
+        out = np.zeros((out_h, out_w, C), dtype=np.float32)
 
-    elif image.ndim == 3:
-        h, w, c = image.shape
-        out_h = (h - pool_size) // stride + 1
-        out_w = (w - pool_size) // stride + 1
-        output = np.zeros((out_h, out_w, c), dtype=np.float32)
-
-        for ch in range(c):
+        for ch in range(C):
             for i in range(out_h):
                 for j in range(out_w):
-                    region = image[i * stride:i * stride + pool_size, j * stride:j * stride + pool_size, ch]
-                    output[i, j, ch] = np.max(region)
+                    region = image[i * stride:i * stride + pool_size,
+                                   j * stride:j * stride + pool_size, ch]
+                    out[i, j, ch] = np.max(region)
+        return out
 
-        return output
-
-    else:
-        raise ValueError("Input must be a 2D or 3D numpy array.")
+    raise ValueError("Input must be 2D or 3D.")
 
 
 
 def avg_pool2d(image, pool_size=2, stride=2):
     """Implement 2D average pooling"""
     # TODO: Implement this
+    """Average pooling on 2D or 3D input."""
     image = np.asarray(image, dtype=np.float32)
 
     if pool_size <= 0 or stride <= 0:
-        raise ValueError("pool_size and stride must be positive integers")
+        raise ValueError("pool_size and stride must be positive")
 
     if image.ndim == 2:
-        h, w = image.shape
-        out_h = (h - pool_size) // stride + 1
-        out_w = (w - pool_size) // stride + 1
-        output = np.zeros((out_h, out_w), dtype=np.float32)
+        H, W = image.shape
+        out_h = (H - pool_size) // stride + 1
+        out_w = (W - pool_size) // stride + 1
+        out = np.zeros((out_h, out_w), dtype=np.float32)
 
         for i in range(out_h):
             for j in range(out_w):
-                region = image[i * stride:i * stride + pool_size, j * stride:j * stride + pool_size]
-                output[i, j] = np.mean(region)
+                region = image[i * stride:i * stride + pool_size,
+                               j * stride:j * stride + pool_size]
+                out[i, j] = np.mean(region)
+        return out
 
-        return output
+    if image.ndim == 3:
+        H, W, C = image.shape
+        out_h = (H - pool_size) // stride + 1
+        out_w = (W - pool_size) // stride + 1
+        out = np.zeros((out_h, out_w, C), dtype=np.float32)
 
-    elif image.ndim == 3:
-        h, w, c = image.shape
-        out_h = (h - pool_size) // stride + 1
-        out_w = (w - pool_size) // stride + 1
-        output = np.zeros((out_h, out_w, c), dtype=np.float32)
-
-        for ch in range(c):
+        for ch in range(C):
             for i in range(out_h):
                 for j in range(out_w):
-                    region = image[i * stride:i * stride + pool_size, j * stride:j * stride + pool_size, ch]
-                    output[i, j, ch] = np.mean(region)
+                    region = image[i * stride:i * stride + pool_size,
+                                   j * stride:j * stride + pool_size, ch]
+                    out[i, j, ch] = np.mean(region)
+        return out
 
-        return output
-
-    else:
-        raise ValueError("Input must be a 2D or 3D numpy array.")
+    raise ValueError("Input must be 2D or 3D.")
